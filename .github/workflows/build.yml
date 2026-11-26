@@ -31,6 +31,7 @@ jobs:
           name: FF14ModManager
           path: artifacts/app/FF14ModManager.exe
           if-no-files-found: error
+          retention-days: 7
 
   tests:
     runs-on: windows-latest
