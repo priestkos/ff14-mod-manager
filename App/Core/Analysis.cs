@@ -306,7 +306,13 @@ public static partial class Analysis
         return sb.ToString();
     }
 
-    static string Csv(string s) => s.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? $"\"{s.Replace("\"", "\"\"")}\"" : s;
+    static string Csv(string s)
+    {
+        var i = 0;
+        while (i < s.Length && (char.IsWhiteSpace(s[i]) || char.IsControl(s[i]))) i++;
+        if ((i > 0 && s[..i].Any(char.IsControl)) || (i < s.Length && "=+-@".Contains(s[i]))) s = "'" + s;
+        return s.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? $"\"{s.Replace("\"", "\"\"")}\"" : s;
+    }
 
     public static string ToHtml(PenumbraData p, List<Design> designs, Collection? c)
     {

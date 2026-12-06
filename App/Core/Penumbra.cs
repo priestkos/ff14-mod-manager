@@ -160,11 +160,12 @@ public sealed class PenumbraData
         {
             using var doc = JsonDocument.Parse(ReadShared(meta), Lenient);
             var r = doc.RootElement;
+            if (r.ValueKind != JsonValueKind.Object) throw new InvalidDataException("meta.json root must be an object");
             string[] defaults = [];
             ModGroup[] groups = [];
             string? filesError = null;
             try { (defaults, groups) = ReadChangedFiles(r, path); }
-            catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { filesError = $"option files unreadable: {e.Message}"; }
+            catch (Exception e) when (e is IOException or InvalidDataException or JsonException or UnauthorizedAccessException or InvalidOperationException) { filesError = $"option files unreadable: {e.Message}"; }
             return new Mod
             {
                 DefaultPaths = defaults, Groups = groups, MetaError = filesError,
@@ -175,7 +176,7 @@ public sealed class PenumbraData
                     ? t.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToArray() : [],
             };
         }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or InvalidDataException or JsonException or UnauthorizedAccessException or InvalidOperationException)
         {
             return new Mod { Dir = dir, FullPath = path, Name = dir, MetaError = $"meta.json unreadable: {e.Message}" };
         }
@@ -186,7 +187,13 @@ public sealed class PenumbraData
     static (string[] Defaults, ModGroup[] Groups) ReadChangedFiles(JsonElement meta, string modPath)
     {
         if (meta.TryGetProperty("DefaultData", out var dd) | meta.TryGetProperty("Groups", out var gs))
+        {
+            if (dd.ValueKind != JsonValueKind.Undefined && dd.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("DefaultData must be an object");
+            if (gs.ValueKind != JsonValueKind.Undefined && gs.ValueKind != JsonValueKind.Array)
+                throw new InvalidDataException("Groups must be an array");
             return (Changed(dd), gs.ValueKind == JsonValueKind.Array ? gs.EnumerateArray().Select(ReadGroup).ToArray() : []);
+        }
         var defaultFile = Path.Combine(modPath, "default_mod.json");
         if (!File.Exists(defaultFile)) return ([], []);
         using var def = JsonDocument.Parse(ReadShared(defaultFile), Lenient);
@@ -200,9 +207,14 @@ public sealed class PenumbraData
 
     static ModGroup ReadGroup(JsonElement g)
     {
+        if (g.ValueKind != JsonValueKind.Object) throw new InvalidDataException("group must be an object");
         var type = Str(g, "Type");
         // Combining groups keep their files in Containers, one per combination of options.
         var list = type == "Combining" && g.TryGetProperty("Containers", out var c) ? c : g.TryGetProperty("Options", out var o) ? o : default;
+        if (list.ValueKind != JsonValueKind.Undefined && list.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("group options must be an array");
+        if (list.ValueKind == JsonValueKind.Array && list.EnumerateArray().Any(option => option.ValueKind != JsonValueKind.Object))
+            throw new InvalidDataException("group options must be objects");
         return new ModGroup(Str(g, "Name"), type,
             g.TryGetProperty("DefaultSettings", out var d) && d.TryGetUInt64(out var dv) ? dv : 0,
             list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().Select(Changed).ToArray() : []);
