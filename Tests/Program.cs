@@ -135,6 +135,22 @@ try
         Directory.Delete(Path.Combine(modsDir, badName), true);
     }
 
+    // null is how some writers spell "none": treat it as empty, like a missing key, not as a broken mod.
+    foreach (var (nullName, nullJson) in new[]
+    {
+        ("NullOptions", "{\"Name\":\"n\",\"Groups\":[{\"Name\":\"g\",\"Options\":null}]}"),
+        ("NullContainers", "{\"Name\":\"n\",\"Groups\":[{\"Name\":\"g\",\"Type\":\"Combining\",\"Containers\":null}]}"),
+        ("NullDefaultData", "{\"Name\":\"n\",\"DefaultData\":null,\"Groups\":[]}"),
+        ("NullGroups", "{\"Name\":\"n\",\"DefaultData\":{},\"Groups\":null}"),
+    })
+    {
+        W(Path.Combine(modsDir, nullName, "meta.json"), nullJson);
+        var withNull = PenumbraData.Load(cfg, cache);
+        var m = withNull.Mods.Single(x => x.Dir == nullName);
+        Check(m.MetaError == null && m.DefaultPaths.Length == 0 && m.Groups.All(g => g.Options.Length == 0), $"null treated as empty, mod still readable: {nullName} ({m.MetaError})");
+        Directory.Delete(Path.Combine(modsDir, nullName), true);
+    }
+
     // --- Glamourer -------------------------------------------------------
     var designs = GlamourerData.Load(cfg);
     var d1 = designs.Single(d => d.Name == "Gym Day"); var d2 = designs.Single(d => d.Name == "Bunny");

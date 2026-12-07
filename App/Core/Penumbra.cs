@@ -188,9 +188,10 @@ public sealed class PenumbraData
     {
         if (meta.TryGetProperty("DefaultData", out var dd) | meta.TryGetProperty("Groups", out var gs))
         {
-            if (dd.ValueKind != JsonValueKind.Undefined && dd.ValueKind != JsonValueKind.Object)
+            // A null value means "none", the same as a missing key.
+            if (dd.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.Object))
                 throw new InvalidDataException("DefaultData must be an object");
-            if (gs.ValueKind != JsonValueKind.Undefined && gs.ValueKind != JsonValueKind.Array)
+            if (gs.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.Array))
                 throw new InvalidDataException("Groups must be an array");
             return (Changed(dd), gs.ValueKind == JsonValueKind.Array ? gs.EnumerateArray().Select(ReadGroup).ToArray() : []);
         }
@@ -211,7 +212,7 @@ public sealed class PenumbraData
         var type = Str(g, "Type");
         // Combining groups keep their files in Containers, one per combination of options.
         var list = type == "Combining" && g.TryGetProperty("Containers", out var c) ? c : g.TryGetProperty("Options", out var o) ? o : default;
-        if (list.ValueKind != JsonValueKind.Undefined && list.ValueKind != JsonValueKind.Array)
+        if (list.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.Array))
             throw new InvalidDataException("group options must be an array");
         if (list.ValueKind == JsonValueKind.Array && list.EnumerateArray().Any(option => option.ValueKind != JsonValueKind.Object))
             throw new InvalidDataException("group options must be objects");
