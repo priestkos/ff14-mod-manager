@@ -116,6 +116,25 @@ try
     Check(p.Effective(child, "ModA")?.Enabled == true, "inherited setting resolves through Inheritance");
     Check(p.Effective(main, "Big") == null, "no setting = null");
 
+    foreach (var (badName, badJson) in new[]
+    {
+        ("ArrayRoot", "[]"), ("NullRoot", "null"), ("StringRoot", "\"text\""),
+        ("NumberRoot", "42"), ("BadGroup", "{\"Name\":\"nested\",\"Groups\":[null]}"),
+        ("BadOption", "{\"Name\":\"nested\",\"Groups\":[{\"Options\":[42]}]}"),
+        ("BadGroupSettings", "{\"Name\":\"nested\",\"Groups\":[{\"DefaultSettings\":\"bad\"}]}")
+    })
+    {
+        W(Path.Combine(modsDir, badName, "meta.json"), badJson);
+        try
+        {
+            var withBad = PenumbraData.Load(cfg, cache);
+            var bad = withBad.Mods.Single(m => m.Dir == badName);
+            Check(bad.MetaError != null && withBad.Mods.Any(m => m.Dir == "ModA"), $"invalid mod isolated: {badName}");
+        }
+        catch (Exception ex) { Check(false, $"invalid mod isolated: {badName}: {ex.GetType().Name}"); }
+        Directory.Delete(Path.Combine(modsDir, badName), true);
+    }
+
     // --- Glamourer -------------------------------------------------------
     var designs = GlamourerData.Load(cfg);
     var d1 = designs.Single(d => d.Name == "Gym Day"); var d2 = designs.Single(d => d.Name == "Bunny");
@@ -200,6 +219,9 @@ try
     var sizes = Analysis.FolderSizes(p.Mods);
     Check(sizes[0].Item == "(all mods)" && sizes.Any(r => r.Item == "Outfits" && r.Detail.Contains("2 mods")), "E: folder totals roll up subfolders");
     var csv = Analysis.ToCsv(p, child);
+    var hostile = new PenumbraData { Mods = [new Mod { Name = "=1+1", Author = " \t@cmd", Version = "+1", Tags = ["-1"], Folder = " \u0001=3" }] };
+    var hostileCsv = Analysis.ToCsv(hostile, null);
+    Check(hostileCsv.Contains("'=1+1") && hostileCsv.Contains("' \t@cmd") && hostileCsv.Contains("'+1") && hostileCsv.Contains("'-1") && hostileCsv.Contains("' \u0001=3"), "D: formula-leading metadata neutralized");
     Check(csv.Contains("\"Big, Comma \"\"Quoted\"\"\"") && csv.Split("\r\n").Length == 6, "D: CSV quoting, header + 4 rows");
     var html = Analysis.ToHtml(p, designs, child);
     Check(html.Contains("Big, Comma &quot;Quoted&quot;") && html.Contains("Gym Day"), "D: HTML is encoded");
